@@ -514,6 +514,18 @@ assert_file "$HS/inner_args.log"
 assert_fcontains "$HS/inner_args.log" "SETUP_MODE=update"
 assert_fcontains "$HS/inner_args.log" "OPENROUTER_API_KEY="
 
+t "Explizites CTID=124 bei zwei JuraValley-CTs → gezielt 124 aktualisieren"
+reset_state
+seed_ct 117 "juravalley" running
+seed_ct 124 "juravalley" running
+ec=$( unshare -rm env -i PATH="$HOSTBIN:/usr/sbin:/usr/bin:/sbin:/bin" HARNESS_STATE="$HS" HOME="$MK/root" TERM=dumb LANG=C.UTF-8 \
+    CTID=124 bash "$SCRIPT" --non-interactive --update >"$CUR_DIR/out.log" 2>&1; echo $? )
+assert_exit 0 "$ec"
+assert_out "CTID      : 124"
+assert_calls 1 "pct exec 124"
+assert_no_calls "pct exec 117"
+assert_fcontains "$HS/inner_args.log" "SETUP_MODE=update"
+
 t "--update ohne CTID findet Container über Hostname"
 reset_state
 seed_ct 133 "juravalley" stopped

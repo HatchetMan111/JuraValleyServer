@@ -768,8 +768,8 @@ summary() {
   printf '  OpenRouter: %s\n' "$([[ -n "$OPENROUTER_API_KEY" ]] && echo "Key gesetzt" || echo "kein Key (in Einstellungen setzbar)")"
   printf '  Ollama    : %s\n' "$([[ -n "$OLLAMA_URL" ]] && echo "$OLLAMA_URL" || echo "nicht gesetzt (in Einstellungen setzbar)")"
   printf '  Daten     : /var/lib/juravalley (SQLite, Reports, Module) – vor Updates sichern\n'
-  printf '  Update    : bash %s --update\n' "$0"
-  printf '  Status    : bash %s --status\n' "$0"
+  printf '  Update    : install/juravalley.sh --update (bzw. One-Liner mit -- --update)\n'
+  printf '  Status    : install/juravalley.sh --status (bzw. One-Liner mit -- --status)\n' 
   printf '  Konsole   : pct enter %s\n' "$ct_id"
 }
 
@@ -777,14 +777,14 @@ summary() {
 update_script() {
   CURRENT_STAGE="Update"
   local found=""
-  found=$(find_ct_id || true)
+  if [[ -n "${CTID:-}" ]]; then
+    found="$CTID"
+  else
+    found=$(find_ct_id || true)
+  fi
   if [[ -z "$found" ]]; then
-    if [[ -n "${CTID:-}" ]]; then
-      found="$CTID"
-    else
-      msg_err "Keine JuraValley-Installation gefunden. CTID setzen: CTID=… bash $0 --update"
-      exit 1
-    fi
+    msg_err "Keine JuraValley-Installation gefunden. CTID setzen: CTID=… bash $0 --update"
+    exit 1
   fi
   CTID="$found"
   pct status "$CTID" &>/dev/null || { msg_err "Container ${CTID} existiert nicht."; exit 1; }
@@ -808,7 +808,11 @@ update_script() {
 status_script() {
   CURRENT_STAGE="Status"
   local found=""
-  found=$(find_ct_id || true)
+  if [[ -n "${CTID:-}" ]]; then
+    found="$CTID"
+  else
+    found=$(find_ct_id || true)
+  fi
   [[ -n "$found" ]] || { msg_err "Keine JuraValley-Installation gefunden."; exit 1; }
   CTID="$found"
   local state ip onboot

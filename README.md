@@ -136,7 +136,7 @@ JuraValley/
 │   └── checks/                  # Website-/Repo-Prüfungen + Scoring + LLM
 ├── web/                         # React 19 + Vite 8 Frontend (dist wird im CT gebaut)
 ├── tests/                       # pytest (53 Tests)
-├── harness/run.sh               # Mock-Harness für den Installer (131 Checks)
+├── harness/run.sh               # Mock-Harness für den Installer (136 Checks)
 ├── harness/ui_qa.py             # Playwright-UI-QA (Desktop + Mobil, 22 Checks)
 ├── LICENSE                      # AGPL-3.0
 └── README.md
@@ -246,7 +246,7 @@ Vor Updates/Modul-Installationen empfiehlt sich ein Proxmox-Snapshot (`pct snaps
 | Prüfung | Ergebnis |
 |---|---|
 | Backend-Tests (`pytest`) | 53/53 grün |
-| Installer-Harness (Mock-Proxmox, inkl. interaktiver Abläufe) | 131/131 grün |
+| Installer-Harness (Mock-Proxmox, inkl. interaktiver Abläufe) | 136/136 grün |
 | Playwright-UI-QA (Desktop 1440 px + Mobil 390 px) | 22/22 grün, keine JS-Fehler |
 | Echter Proxmox-Lauf (interaktiv, Default-Antworten, `local:27`) | ✔ Installation, Dienst, `/health`, `onboot: 1` |
 | Echter Proxmox-Lauf per **GitHub-One-Liner** | ✔ (gleiche Strecke wie in der Proxmox-UI-Shell) |
