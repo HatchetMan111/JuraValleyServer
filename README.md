@@ -37,7 +37,7 @@ Das Script **(Quelle: [HatchetMan111/JuraValleyServer/install/juravalley.sh](htt
 # Storage + Disk-Default werden vorher automatisch an den freien Platz angepasst)
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/HatchetMan111/JuraValleyServer/main/install/juravalley.sh)"
 
-# nicht-interaktiv, z. B. mit 36 GB Disk (wenn der Thin-Pool nicht 40 GB frei hat)
+# nicht-interaktiv, z. B. mit 36 GB Disk (wenn der gewählte Storage weniger frei hat)
 CTID=128 CPU=4 RAM=8192 DISK=36 \
 OPENROUTER_API_KEY=sk-or-... OLLAMA_URL=http://10.120.1.50:11434 \
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/HatchetMan111/JuraValleyServer/main/install/juravalley.sh)" -- --non-interactive
@@ -48,6 +48,24 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/HatchetMan111/JuraValley
 > **Interaktiv** wird die Disk-Größe (Standard 40 GB) automatisch auf den freien Platz minus 2 GB Host-Reserve
 > angepasst; eine zu große Eingabe wird abgelehnt und erneut abgefragt. **Nicht-interaktiv** bricht der Installer
 > mit einem `DISK=<verfügbar>`-Hinweis ab (JuraValley selbst belegt nur ca. 4 GB).
+
+### So läuft die Installation für den User (Proxmox-Weboberfläche)
+
+1. `https://<proxmox-host>:8006/` öffnen und anmelden.
+2. Links den **Node/Host** auswählen → **Shell** öffnen.
+3. Den One-Liner oben einfügen und mit Enter starten.
+4. Die Rückfragen mit Enter bestätigen (Defaults):
+   - Container-ID: nächste freie ID · CPU-Kerne: `4` · RAM: `8192` MB
+   - Storage wird automatisch gewählt; die Disk-Größe passt sich automatisch an den freien Platz an
+     (Standard `40` GB; bei knappem Platz z. B. `27` GB auf `local`, 2 GB Host-Reserve bleiben frei)
+   - Unprivileged: `j` (Default) · statische IP: leer (DHCP) · Root-Passwort: leer (wird generiert)
+   - Ollama-URL / OpenRouter-Key: optional (leer lassen und später in der UI eintragen)
+5. Nach ca. 5–10 Minuten (Node-Build, KoSIT, GETTSIM, Docker) steht am Ende die URL
+   `http://<CT-IP>:8795` inklusive Statusausgabe.
+6. Portal öffnen → **Einstellungen** → OpenRouter-Key / Ollama-URL / optionale Tokens setzen.
+
+> **Hinweis:** Der Container wird mit der nächsten freien CTID angelegt und heißt `juravalley`. Existiert
+> bereits ein JuraValley-Container, bietet das Script ein Update an, statt einen zweiten anzulegen.
 
 Optionale Angaben (sonst jederzeit in der UI unter **Einstellungen**):
 
@@ -118,7 +136,7 @@ JuraValley/
 │   └── checks/                  # Website-/Repo-Prüfungen + Scoring + LLM
 ├── web/                         # React 19 + Vite 8 Frontend (dist wird im CT gebaut)
 ├── tests/                       # pytest (52 Tests)
-├── harness/run.sh               # Mock-Harness für den Installer (118 Checks)
+├── harness/run.sh               # Mock-Harness für den Installer (131 Checks)
 ├── harness/ui_qa.py             # Playwright-UI-QA (Desktop + Mobil, 22 Checks)
 ├── LICENSE                      # AGPL-3.0
 └── README.md
@@ -222,6 +240,23 @@ pct pull <CTID> /root/juravalley-backup.tar.gz ./juravalley-backup.tar.gz
 Vor Updates/Modul-Installationen empfiehlt sich ein Proxmox-Snapshot (`pct snapshot <CTID> pre-update`).
 
 ---
+
+## ✅ Verifiziert (Stand 19.12.2026)
+
+| Prüfung | Ergebnis |
+|---|---|
+| Backend-Tests (`pytest`) | 52/52 grün |
+| Installer-Harness (Mock-Proxmox, inkl. interaktiver Abläufe) | 131/131 grün |
+| Playwright-UI-QA (Desktop 1440 px + Mobil 390 px) | 22/22 grün, keine JS-Fehler |
+| Echter Proxmox-Lauf (interaktiv, Default-Antworten, `local:27`) | ✔ Installation, Dienst, `/health`, `onboot: 1` |
+| Echter Proxmox-Lauf per **GitHub-One-Liner** | ✔ (gleiche Strecke wie in der Proxmox-UI-Shell) |
+| `--update` & Reboot-Test | ✔ Daten/Reports persistent, Dienst nach ~20 s aktiv |
+| KoSIT-Validator 1.6.3 (XRechnung) | ✔ gültige/ungültige E-Rechnung, ZUGFeRD-PDF |
+| GETTSIM 1.4.0 | ✔ Beispielrechnung (60.000 € Single → 37.500 € netto/Jahr) |
+| Website- & GitHub-Repo-Check | ✔ Live-Berichte erzeugt (Score/Risiko/Findings) |
+| DocuSeal-Modul (Docker) | ✔ live installiert, erreichbar auf Port 3010 |
+| OpenRouter/Ollama-Chat | ⚠ nicht live getestet (Keys/URL nötig; UI + Agent-Tests gemockt) |
+| Haben / Probo / OpenContracts | ⚠ Haben/Probo implementiert, nicht live getestet; OpenContracts nur extern |
 
 ## 🧪 Entwicklung & Tests
 
