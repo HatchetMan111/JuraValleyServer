@@ -1,0 +1,33 @@
+[Unit]
+Description=JuraValley – Rechts- & Steuerportal (FastAPI + React)
+Documentation=https://github.com/HatchetMan111/JuraValleyServer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=juravalley
+Group=juravalley
+WorkingDirectory=/opt/juravalley
+Environment=HOME=/var/lib/juravalley
+Environment=JURAVALLEY_DATA_DIR=/var/lib/juravalley
+Environment=JURAVALLEY_KOSIT_DIR=/opt/juravalley/kosit
+Environment=JURAVALLEY_GETTSIM_PY=/opt/juravalley/gettsim-venv/bin/python
+Environment=JURAVALLEY_WEB_DIR=/opt/juravalley/web/dist
+EnvironmentFile=-/etc/juravalley/juravalley.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/juravalley/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8795 --proxy-headers
+Restart=always
+RestartSec=4
+TimeoutStopSec=25
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/juravalley
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target
