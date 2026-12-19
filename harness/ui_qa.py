@@ -60,7 +60,7 @@ with sync_playwright() as p:
     page.wait_for_selector("input[placeholder*='BGB']", timeout=10000)
     page.fill("input[placeholder*='BGB']", "Grundgesetz")
     page.click("button:has-text('Suchen')")
-    page.wait_for_selector(".toc-item", timeout=45000)
+    page.wait_for_selector(".toc-item:has-text('Grundgesetz')", timeout=60000)
     check("law toc shows Grundgesetz", "Grundgesetz" in page.locator(".toc-list").inner_text())
     shot(page, "03-gesetze")
 
