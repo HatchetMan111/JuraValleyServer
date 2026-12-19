@@ -105,6 +105,10 @@ Optionen:
   --non-interactive  Keine Rückfragen, Defaults + Umgebungsvariablen verwenden
   -h, --help         Diese Hilfe
 
+Hinweis: Ohne STORAGE/DISK wird automatisch ein passender rootdir-Storage gewählt
+         (Thin-Pool bevorzugt) und die Disk-Größe interaktiv an den freien Platz
+         angepasst (Standard 40 GB, 2 GB Host-Reserve).
+
 Umgebungsvariablen: CTID CPU RAM DISK UNPRIV BRIDGE STATIC_IP GATEWAY
                     STORAGE CT_PASSWORD TARBALL_SRC TARBALL_URL
                     OPENROUTER_API_KEY OLLAMA_URL OLDP_API_TOKEN GITHUB_TOKEN
@@ -206,7 +210,17 @@ ct_is_ours() {
   [[ "$h" == "$APP_SLUG" ]]
 }
 
-# ── Storage: Thin-Pools zuerst, Host-Root vermeiden ─────────────────────────
+# ── Storage: passenden rootdir-Storage wählen (Thin-Pool bevorzugt) ─────────
+storage_avail_kb() { # <storage> → freie KiB laut pvesm status --content rootdir
+  pvesm status --content rootdir 2>/dev/null \
+    | awk -v s="$1" 'NR>1 && $1==s {print $(NF-1); exit}'
+}
+
+active_rootdir_storages() { # Ausgabe: Name Typ Verfügbar-KiB
+  pvesm status --content rootdir 2>/dev/null \
+    | awk 'NR>1 && $3=="active" && $2 ~ /^(lvmthin|zfspool|btrfs|dir|lvm)$/ {print $1, $2, $(NF-1)}'
+}
+
 select_storage() {
   if [[ -n "$STORAGE" ]]; then
     pvesm status --content rootdir 2>/dev/null | awk 'NR>1 {print $1}' \
@@ -217,21 +231,47 @@ select_storage() {
     return
   fi
 
-  local -a thin=() other=()
-  local name type
-  while read -r name type; do
+  local name type avail_kb best="" best_kb=-1
+  local need_kb=$(( DISK * 1024 * 1024 ))
+  local -a thin_ok=() other_ok=() thin_all=() other_all=() any_all=()
+  while read -r name type avail_kb; do
+    [[ -n "$name" ]] || continue
+    [[ "$avail_kb" =~ ^[0-9]+$ ]] || avail_kb=0
+    any_all+=("$name")
     case "$type" in
-      lvmthin|zfspool|btrfs) thin+=("$name") ;;
-      dir|lvm)               other+=("$name") ;;
+      lvmthin|zfspool|btrfs)
+        thin_all+=("$name")
+        if (( avail_kb >= need_kb )); then thin_ok+=("$name"); fi
+        ;;
+      *)
+        other_all+=("$name")
+        if (( avail_kb >= need_kb )); then other_ok+=("$name"); fi
+        ;;
     esac
-  done < <(pvesm status --content rootdir 2>/dev/null | awk 'NR>1 {print $1, $2}')
+  done < <(active_rootdir_storages)
 
-  if ((${#thin[@]})); then
-    STORAGE="${thin[0]}"
-    msg_info "Storage automatisch gewählt: ${STORAGE} (Thin-Pool)"
-  elif ((${#other[@]})); then
-    STORAGE="${other[0]}"
-    msg_warn "Kein Thin-Pool verfügbar – nutze '${STORAGE}'. Prüfe den freien Platz!"
+  if ((${#thin_ok[@]})); then
+    STORAGE="${thin_ok[0]}"
+    msg_info "Storage automatisch gewählt: ${STORAGE} (Thin-Pool, ~$(( $(storage_avail_kb "$STORAGE") / 1024 / 1024 )) GB frei)"
+  elif ((${#other_ok[@]})); then
+    STORAGE="${other_ok[0]}"
+    if ((${#thin_all[@]} == 0)); then
+      msg_warn "Kein Thin-Pool verfügbar – nutze '${STORAGE}' (~$(( $(storage_avail_kb "$STORAGE") / 1024 / 1024 )) GB frei)."
+    else
+      msg_warn "Thin-Pool zu klein für ${DISK} GB – nutze '${STORAGE}' (~$(( $(storage_avail_kb "$STORAGE") / 1024 / 1024 )) GB frei)."
+    fi
+  elif ((${#any_all[@]})); then
+    # Kein Storage hat genug Platz für DISK: den mit dem meisten freien Platz wählen.
+    for name in "${any_all[@]}"; do
+      avail_kb=$(storage_avail_kb "$name")
+      [[ "$avail_kb" =~ ^[0-9]+$ ]] || avail_kb=0
+      if (( avail_kb > best_kb )); then
+        best_kb=$avail_kb
+        best=$name
+      fi
+    done
+    STORAGE="$best"
+    msg_warn "Kein Storage hat ${DISK} GB frei – nutze '${STORAGE}' mit dem meisten Platz (~$(( best_kb / 1024 / 1024 )) GB frei)."
   else
     msg_err "Kein Storage mit rootdir-Unterstützung gefunden."
     exit 1
@@ -240,17 +280,16 @@ select_storage() {
 
 check_storage_space() {
   local avail_kb
-  avail_kb=$(pvesm status 2>/dev/null \
-    | awk -v s="$STORAGE" 'NR>1 && $1==s {print $(NF-1); exit}')
+  avail_kb=$(storage_avail_kb "$STORAGE")
   if [[ "$avail_kb" =~ ^[0-9]+$ ]] && (( avail_kb > 0 )); then
     local need_kb=$(( DISK * 1024 * 1024 ))
+    local avail_gb=$(( avail_kb / 1024 / 1024 ))
     if (( need_kb > avail_kb )); then
-      local avail_gb=$(( avail_kb / 1024 / 1024 ))
       msg_err "Nicht genug Platz in ${STORAGE}: ${DISK} GB angefordert, aber nur ~${avail_gb} GB frei."
       msg_err "Bitte mit kleinerem DISK starten (z. B. DISK=${avail_gb}) oder Platz freiräumen."
       exit 1
     fi
-    msg_info "Speicherplatz geprüft: ${DISK} GB benötigt, ~$(( avail_kb / 1024 / 1024 )) GB frei in ${STORAGE}"
+    msg_info "Speicherplatz geprüft: ${DISK} GB benötigt, ~${avail_gb} GB frei in ${STORAGE}"
   fi
 }
 
@@ -827,7 +866,44 @@ main() {
     CTID="$input"
     ask "CPU-Kerne" "$CPU" CPU
     ask "RAM in MB" "$RAM" RAM
-    ask "Disk in GB" "$DISK" DISK
+  fi
+
+  # Storage zuerst wählen (Thin-Pool bevorzugt, sonst Storage mit genug Platz).
+  select_storage
+
+  # Passt die Disk-Größe nicht in den Storage? Interaktiv Default automatisch anpassen.
+  local avail_kb avail_gb=""
+  avail_kb=$(storage_avail_kb "$STORAGE")
+  if [[ "$avail_kb" =~ ^[0-9]+$ ]] && (( avail_kb > 0 )); then
+    avail_gb=$(( avail_kb / 1024 / 1024 ))
+    if (( DISK * 1024 * 1024 > avail_kb )) && (( !NON_INTERACTIVE )); then
+      local fit_gb=$(( avail_gb - 2 ))
+      if (( fit_gb < 15 )); then
+        msg_err "In ${STORAGE} sind nur ~${avail_gb} GB frei – zu wenig für JuraValley (mindestens 15 GB nötig)."
+        msg_err "Bitte Platz freiräumen oder STORAGE/DISK explizit setzen."
+        exit 1
+      fi
+      msg_warn "In ${STORAGE} sind nur ~${avail_gb} GB frei (angefordert: ${DISK} GB)."
+      msg_info "Disk-Größe wird auf ${fit_gb} GB angepasst (2 GB Reserve für den Host)."
+      DISK=$fit_gb
+    fi
+  fi
+
+  if ((!NON_INTERACTIVE)); then
+    local input
+    while true; do
+      ask "Disk in GB" "$DISK" input
+      if ! [[ "$input" =~ ^[0-9]+$ ]] || (( input < 15 )); then
+        msg_warn "Bitte eine ganze Zahl ≥ 15 eingeben."
+        continue
+      fi
+      if [[ -n "$avail_gb" ]] && (( input > avail_gb )); then
+        msg_warn "In ${STORAGE} sind nur ~${avail_gb} GB frei. Bitte maximal ${avail_gb} GB wählen."
+        continue
+      fi
+      DISK=$input
+      break
+    done
     if ask_yes_no "Unprivileged Container (empfohlen)?" y; then
       UNPRIV=1
     else
@@ -846,7 +922,6 @@ main() {
     fi
   fi
 
-  select_storage
   check_storage_space
   select_template
   validate_ctid "$CTID" || exit 1

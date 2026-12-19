@@ -17,10 +17,13 @@ in einer einzigen Weboberfläche.
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/HatchetMan111/JuraValleyServer/main/install/juravalley.sh)"
 ```
 
+**In der Proxmox-Weboberfläche** (z. B. `https://<proxmox-host>:8006/`): Node/Host auswählen → **Shell** öffnen →
+Befehl einfügen und mit Enter starten. Alternativ per SSH als root auf dem Proxmox-Host.
+
 Das Script **(Quelle: [HatchetMan111/JuraValleyServer/install/juravalley.sh](https://github.com/HatchetMan111/JuraValleyServer/blob/main/install/juravalley.sh))**:
 
-1. prüft Community-Scripts (`community-scripts/ProxmoxVE` hat kein JuraValley-Script) und den Speicherplatz,
-2. lädt das Debian-13-Template, erstellt einen **unprivileged LXC** mit `nesting=1,keyctl=1` (4 vCPU, 8 GB RAM, 40 GB Disk, DHCP, `onboot=1`),
+1. prüft Community-Scripts (`community-scripts/ProxmoxVE` hat kein JuraValley-Script), wählt einen passenden Storage und prüft den Speicherplatz,
+2. lädt das Debian-13-Template, erstellt einen **unprivileged LXC** mit `nesting=1,keyctl=1` (4 vCPU, 8 GB RAM, 40 GB Disk – bei knappem Platz automatisch angepasst –, DHCP, `onboot=1`),
 3. installiert Python-venv, Node 22, Java (JRE headless), Docker (optional/non-fatal),
 4. lädt den **KoSIT-Validator** (XRechnung 3.0.2) und installiert **GETTSIM** (separates venv, Python ≥ 3.12),
 5. baut das React/Vite-Frontend (`npm ci && npm run build`),
@@ -30,7 +33,8 @@ Das Script **(Quelle: [HatchetMan111/JuraValleyServer/install/juravalley.sh](htt
 ### Interaktiv / nicht-interaktiv
 
 ```bash
-# interaktiv (fragt CTID, CPU, RAM, Disk, IP, Passwort, Ollama-URL, OpenRouter-Key ab)
+# interaktiv (fragt CTID, CPU, RAM, Disk, IP, Passwort, Ollama-URL, OpenRouter-Key ab;
+# Storage + Disk-Default werden vorher automatisch an den freien Platz angepasst)
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/HatchetMan111/JuraValleyServer/main/install/juravalley.sh)"
 
 # nicht-interaktiv, z. B. mit 36 GB Disk (wenn der Thin-Pool nicht 40 GB frei hat)
@@ -39,9 +43,11 @@ OPENROUTER_API_KEY=sk-or-... OLLAMA_URL=http://10.120.1.50:11434 \
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/HatchetMan111/JuraValleyServer/main/install/juravalley.sh)" -- --non-interactive
 ```
 
-> **Speicherplatz:** Der Installer prüft vor dem Anlegen den freien Platz im gewählten Storage
-> (`pvesm status`) und bricht mit einem Hinweis ab, wenn `DISK` größer als der freie Platz ist.
-> Standard ist `DISK=40`; auf Hosts mit knappem Thin-Pool einfach `DISK=36` (o. ä.) setzen.
+> **Speicherplatz:** Der Installer wählt automatisch einen rootdir-Storage (Thin-Pool bevorzugt, wenn er
+> die Disk aufnimmt; sonst den Storage mit dem meisten freien Platz) und zeigt die freien GB an.
+> **Interaktiv** wird die Disk-Größe (Standard 40 GB) automatisch auf den freien Platz minus 2 GB Host-Reserve
+> angepasst; eine zu große Eingabe wird abgelehnt und erneut abgefragt. **Nicht-interaktiv** bricht der Installer
+> mit einem `DISK=<verfügbar>`-Hinweis ab (JuraValley selbst belegt nur ca. 4 GB).
 
 Optionale Angaben (sonst jederzeit in der UI unter **Einstellungen**):
 

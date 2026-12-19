@@ -141,16 +141,6 @@ cat > "$MK/mock-pvesm" <<'EOF'
 set -u
 HS="${HARNESS_STATE:?}"
 echo "pvesm $*" >> "$HS/calls.log"
-if [[ "$*" == *"rootdir"* ]]; then
-    printf 'Name Type Status Total Used Available %%\n'
-    if [[ -f "$HS/no_thin" ]]; then
-        echo "local dir active 71126168 31032316 40000000 43.63%"
-    else
-        echo "local-lvm lvmthin active 500000000 100000000 400000000 20.00%"
-        echo "local dir active 71126168 31032316 40000000 43.63%"
-    fi
-    exit 0
-fi
 printf 'Name Type Status Total Used Available %%\n'
 if [[ -f "$HS/space_tight" ]]; then
     echo "local-lvm lvmthin active 165195776 155000000 10195776 93.83%"
@@ -431,16 +421,49 @@ assert_out "CTID      : 140"
 assert_file "$HS/ct_140.create"
 
 # ── C. Storage-Fälle ────────────────────────────────────────────────────────
-t "Speicher knapp → Abbruch mit Hinweis"
+t "Speicher knapp → größter Storage + Abbruch mit Hinweis"
 reset_state
 touch "$HS/space_tight"
 ec=$( unshare -rm env -i PATH="$HOSTBIN:/usr/sbin:/usr/bin:/sbin:/bin" HARNESS_STATE="$HS" HOME="$MK/root" TERM=dumb LANG=C.UTF-8 \
     CTID=128 DISK=40 bash "$SCRIPT" --non-interactive >"$CUR_DIR/out.log" 2>&1; echo $? )
 assert_exit 1 "$ec"
-assert_out "Nicht genug Platz"
-assert_out "DISK=9"
+assert_out "Kein Storage hat 40 GB frei"
+assert_out "Nicht genug Platz in local"
+assert_out "DISK=38"
 assert_no_calls "pct create"
 assert_no_file "$HS/ct_128.create"
+
+t "Speicher knapp, aber 10 GB → Ausweichen auf local"
+reset_state
+touch "$HS/space_tight"
+ec=$( unshare -rm env -i PATH="$HOSTBIN:/usr/sbin:/usr/bin:/sbin:/bin" HARNESS_STATE="$HS" HOME="$MK/root" TERM=dumb LANG=C.UTF-8 \
+    CTID=128 DISK=10 bash "$SCRIPT" --non-interactive >"$CUR_DIR/out.log" 2>&1; echo $? )
+assert_exit 0 "$ec"
+assert_out "Thin-Pool zu klein"
+assert_fcontains "$HS/ct_128.create" "--rootfs local:10"
+
+t "Interaktiv: Storage-Wahl + Disk-Auto-Anpassung (Default-Antworten)"
+reset_state
+touch "$HS/space_tight"
+printf '\n\n\n\n\n\n\n\n\n' > "$HS/answers"
+ec=$( unshare -rm env -i PATH="$HOSTBIN:/usr/sbin:/usr/bin:/sbin:/bin" HARNESS_STATE="$HS" HOME="$MK/root" TERM=dumb LANG=C.UTF-8 \
+    bash "$SCRIPT" < "$HS/answers" >"$CUR_DIR/out.log" 2>&1; echo $? )
+assert_exit 0 "$ec"
+assert_out "Kein Storage hat 40 GB frei"
+assert_out "Disk-Größe wird auf 36 GB angepasst"
+assert_out "Speicherplatz geprüft: 36 GB benötigt, ~38 GB frei in local"
+assert_fcontains "$HS/ct_128.create" "--rootfs local:36"
+assert_out "JuraValley wurde erfolgreich installiert."
+
+t "Interaktiv: zu große Disk-Eingabe wird abgelehnt und neu gefragt"
+reset_state
+touch "$HS/space_tight"
+printf '\n\n\n40\n20\nj\n\n\n\n\n' > "$HS/answers"
+ec=$( unshare -rm env -i PATH="$HOSTBIN:/usr/sbin:/usr/bin:/sbin:/bin" HARNESS_STATE="$HS" HOME="$MK/root" TERM=dumb LANG=C.UTF-8 \
+    bash "$SCRIPT" < "$HS/answers" >"$CUR_DIR/out.log" 2>&1; echo $? )
+assert_exit 0 "$ec"
+assert_out "Bitte maximal 38 GB wählen"
+assert_fcontains "$HS/ct_128.create" "--rootfs local:20"
 
 t "Kein Thin-Pool → Fallback auf dir-Storage"
 reset_state
