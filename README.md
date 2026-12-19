@@ -135,7 +135,7 @@ JuraValley/
 │   ├── modules.py               # Docker-Module + Extern-URLs
 │   └── checks/                  # Website-/Repo-Prüfungen + Scoring + LLM
 ├── web/                         # React 19 + Vite 8 Frontend (dist wird im CT gebaut)
-├── tests/                       # pytest (52 Tests)
+├── tests/                       # pytest (53 Tests)
 ├── harness/run.sh               # Mock-Harness für den Installer (131 Checks)
 ├── harness/ui_qa.py             # Playwright-UI-QA (Desktop + Mobil, 22 Checks)
 ├── LICENSE                      # AGPL-3.0
@@ -245,7 +245,7 @@ Vor Updates/Modul-Installationen empfiehlt sich ein Proxmox-Snapshot (`pct snaps
 
 | Prüfung | Ergebnis |
 |---|---|
-| Backend-Tests (`pytest`) | 52/52 grün |
+| Backend-Tests (`pytest`) | 53/53 grün |
 | Installer-Harness (Mock-Proxmox, inkl. interaktiver Abläufe) | 131/131 grün |
 | Playwright-UI-QA (Desktop 1440 px + Mobil 390 px) | 22/22 grün, keine JS-Fehler |
 | Echter Proxmox-Lauf (interaktiv, Default-Antworten, `local:27`) | ✔ Installation, Dienst, `/health`, `onboot: 1` |
@@ -261,7 +261,7 @@ Vor Updates/Modul-Installationen empfiehlt sich ein Proxmox-Snapshot (`pct snaps
 ## 🧪 Entwicklung & Tests
 
 ```bash
-# Backend-Tests (52 Tests; FastAPI TestClient + gemockte Provider/Netzwerk)
+# Backend-Tests (53 Tests; FastAPI TestClient + gemockte Provider/Netzwerk)
 python3 -m venv .venv && .venv/bin/pip install -r app/requirements.txt pytest
 .venv/bin/python -m pytest -q
 

@@ -1,7 +1,7 @@
 import asyncio
 import json
 
-from app import chat, einvoice, legal, modules, taxcalc
+from app import chat, config, db, einvoice, legal, modules, taxcalc
 from app.checks import finding, save_report
 
 
@@ -254,3 +254,26 @@ def test_module_endpoints(client, monkeypatch):
     res = client.post("/api/modules/docuseal/install", json={"config": {}})
     assert res.status_code == 400
     assert "Docker" in res.json()["detail"]
+
+
+def test_tax_status_uses_metadata_and_does_not_cache_failures(monkeypatch, tmp_path):
+    fake_py = tmp_path / "gettsim-python"
+    fake_py.write_text(
+        "#!/bin/sh\nprintf '%s\\n' '{\"version\": \"1.4.0\"}'\n", encoding="utf-8"
+    )
+    fake_py.chmod(0o755)
+    monkeypatch.setattr(config, "GETTSIM_PY", str(fake_py))
+    res = asyncio.run(taxcalc.status(force=True))
+    assert res["available"] is True
+    assert res["version"] == "1.4.0"
+    assert db.cache_get("tax:status")["available"] is True
+
+    bad_py = tmp_path / "broken-python"
+    bad_py.write_text("#!/bin/sh\necho 'boom' >&2\nexit 1\n", encoding="utf-8")
+    bad_py.chmod(0o755)
+    monkeypatch.setattr(config, "GETTSIM_PY", str(bad_py))
+    res2 = asyncio.run(taxcalc.status(force=True))
+    assert res2["available"] is False
+    assert "boom" in res2["error"]
+    # Fehlschlag darf nicht 1 Stunde lang gecacht werden
+    assert db.cache_get("tax:status") is None

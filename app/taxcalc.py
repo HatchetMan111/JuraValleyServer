@@ -28,14 +28,16 @@ async def status(force: bool = False) -> dict:
         }
     else:
         try:
+            # Nur Paket-Metadaten lesen – der echte GETTSIM-Import (JAX/Pandas) dauert
+            # unter Last deutlich länger und wird erst bei der Berechnung ausgeführt.
             proc = await asyncio.create_subprocess_exec(
                 py,
                 "-c",
-                "import gettsim, json; print(json.dumps({'version': getattr(gettsim, '__version__', 'unbekannt')}))",
+                "import importlib.metadata, json; print(json.dumps({'version': importlib.metadata.version('gettsim')}))",
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
-            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=60)
+            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=30)
             if proc.returncode == 0:
                 info = json.loads(stdout.decode("utf-8", errors="replace").strip().splitlines()[-1])
                 result = {
@@ -51,9 +53,16 @@ async def status(force: bool = False) -> dict:
                     or "GETTSIM-Import fehlgeschlagen.",
                     "python": py,
                 }
+        except asyncio.TimeoutError:
+            result = {"available": False, "error": "GETTSIM-Statusabfrage hat das Zeitlimit überschritten.", "python": py}
         except Exception as exc:
-            result = {"available": False, "error": f"GETTSIM-Start fehlgeschlagen: {exc}", "python": py}
-    db.cache_set(key, result, ttl=STATUS_TTL)
+            result = {"available": False, "error": f"GETTSIM-Start fehlgeschlagen: {exc or type(exc).__name__}", "python": py}
+    # Fehlschläge (z. B. kurzzeitige Lastspitzen) NICHT cachen, damit ein erneuter
+    # Aufruf sofort wieder prüft; nur erfolgreiche Ergebnisse werden gecacht.
+    if result.get("available"):
+        db.cache_set(key, result, ttl=STATUS_TTL)
+    else:
+        db.execute("DELETE FROM cache WHERE key = ?", (key,))
     return result
 
 
