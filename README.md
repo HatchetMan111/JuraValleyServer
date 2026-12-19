@@ -60,7 +60,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/HatchetMan111/JuraValley
      (Standard `40` GB; bei knappem Platz z. B. `27` GB auf `local`, 2 GB Host-Reserve bleiben frei)
    - Unprivileged: `j` (Default) · statische IP: leer (DHCP) · Root-Passwort: leer (wird generiert)
    - Ollama-URL / OpenRouter-Key: optional (leer lassen und später in der UI eintragen)
-5. Nach ca. 5–10 Minuten (Node-Build, KoSIT, GETTSIM, Docker) steht am Ende die URL
+5. Nach ca. 5–20 Minuten (je nach Host-Last; Node-Build, KoSIT, GETTSIM, Docker) steht am Ende die URL
    `http://<CT-IP>:8795` inklusive Statusausgabe.
 6. Portal öffnen → **Einstellungen** → OpenRouter-Key / Ollama-URL / optionale Tokens setzen.
 
