@@ -924,7 +924,15 @@ main() {
 
   check_storage_space
   select_template
-  validate_ctid "$CTID" || exit 1
+  # ID kann sich während der Rückfragen geändert haben (parallele Installationen):
+  # interaktiv automatisch die nächste freie ID nehmen, nicht-interaktiv abbrechen.
+  while ! validate_ctid "$CTID"; do
+    if (( NON_INTERACTIVE )); then
+      exit 1
+    fi
+    CTID=$(next_free_id)
+    msg_warn "Gewählte ID inzwischen belegt – nutze nächste freie ID ${CTID}."
+  done
   create_container
   wait_for_container
   run_inner_setup "$CTID" install
