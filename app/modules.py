@@ -106,7 +106,8 @@ DOCUSEAL_COMPOSE = """services:
       test: ["CMD-SHELL", "pg_isready -U docuseal"]
       interval: 5s
       timeout: 5s
-      retries: 12
+      retries: 60
+      start_period: 90s
 volumes:
   docuseal-data:
   pg-data:
@@ -643,8 +644,8 @@ def list_modules() -> list[dict]:
                 elif compose_exists:
                     running = False
                     if status != "error":
-                        rc, out = _compose(mid, ["ps", "--status", "running", "-q"], 15, quiet=True)
-                        running = rc == 0 and bool([line for line in out.splitlines() if line.strip()])
+                        rc, ps_out = _compose(mid, ["ps", "--status", "running", "-q"], 15, quiet=True)
+                        running = rc == 0 and bool([line for line in ps_out.splitlines() if line.strip()])
                         if running:
                             status = "running"
                             url = _public_url(mid, cfg)

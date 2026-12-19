@@ -70,3 +70,23 @@ def test_logs_without_files(monkeypatch):
     assert "Installations-Log" in text or "Noch keine Logs" in text
     with pytest.raises(modules.ModuleError):
         modules.module_logs("nope")
+
+
+def test_list_modules_with_running_compose_does_not_shadow_output(monkeypatch, tmp_path):
+    for entry in modules.CATALOG:
+        if entry["installable"]:
+            (tmp_path / entry["id"]).mkdir()
+            (tmp_path / entry["id"] / "compose.yml").write_text("services: {}\n", encoding="utf-8")
+    monkeypatch.setattr(modules, "_docker_available", lambda: (True, ""))
+    monkeypatch.setattr(modules, "_module_dir", lambda mid: tmp_path / mid)
+    monkeypatch.setattr(modules, "_compose", lambda *a, **kw: (0, "container123\n"))
+    monkeypatch.setattr(
+        modules, "_state",
+        lambda mid: {"status": "running", "message": "Läuft.", "config": {}, "url": "http://10.0.0.5:3010"} if mid == "docuseal" else {},
+    )
+    res = modules.list_modules()
+    assert len(res) == 4
+    docu = next(m for m in res if m["id"] == "docuseal")
+    assert docu["status"] == "running"
+    assert docu["url"] == "http://10.0.0.5:3010"
+    assert "start_period: 90s" in modules.DOCUSEAL_COMPOSE

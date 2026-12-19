@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import re
+import io
 import time
+import zipfile
 import xml.etree.ElementTree as ET
 from typing import Any
 from urllib.parse import urlencode
@@ -256,10 +258,14 @@ def search_toc(query: str = "", limit: int = 60) -> dict:
     q = query.strip()
     if q:
         like = f"%{q}%"
+        prefix = f"{q}%"
         rows = db.query(
             "SELECT slug, title, xml_url FROM law_toc "
-            "WHERE title LIKE ? OR slug LIKE ? ORDER BY title COLLATE NOCASE LIMIT ?",
-            (like, like, limit),
+            "WHERE title LIKE ? OR slug LIKE ? "
+            "ORDER BY CASE WHEN slug = ? COLLATE NOCASE THEN 0 "
+            "WHEN LOWER(title) LIKE LOWER(?) THEN 1 ELSE 2 END, "
+            "title COLLATE NOCASE LIMIT ?",
+            (like, like, q, prefix, limit),
         )
     else:
         rows = db.query(
@@ -327,6 +333,17 @@ def parse_gii_xml(xml_text: str, fallback_title: str, slug: str) -> dict:
     }
 
 
+def _unwrap_gii_payload(raw: bytes) -> bytes:
+    """gesetze-im-internet liefert je Gesetz ein ZIP (xml.zip) oder direkt XML."""
+    if raw[:2] == b"PK":
+        with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+            names = [n for n in zf.namelist() if n.lower().endswith(".xml")]
+            if not names:
+                raise LegalError("Gesetzes-ZIP enthält keine XML-Datei.")
+            return zf.read(names[0])
+    return raw
+
+
 def fetch_toc_law_sync(slug: str, force: bool = False) -> dict:
     row = db.one("SELECT * FROM law_toc WHERE slug = ?", (slug,))
     if not row:
@@ -349,10 +366,10 @@ def fetch_toc_law_sync(slug: str, force: bool = False) -> dict:
                 raise LegalError(f"Gesetz '{slug}' konnte nicht geladen werden: {exc}") from exc
         else:
             config.LAW_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(resp.content)
-    return parse_gii_xml(
-        path.read_text(encoding="utf-8", errors="ignore"), row["title"], slug
-    )
+            path.write_bytes(_unwrap_gii_payload(resp.content))
+    data = path.read_bytes()
+    xml_text = _unwrap_gii_payload(data).decode("utf-8", errors="ignore")
+    return parse_gii_xml(xml_text, row["title"], slug)
 
 
 async def fetch_toc_law(slug: str, force: bool = False) -> dict:

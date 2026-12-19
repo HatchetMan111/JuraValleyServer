@@ -111,8 +111,9 @@ JuraValley/
 │   ├── modules.py               # Docker-Module + Extern-URLs
 │   └── checks/                  # Website-/Repo-Prüfungen + Scoring + LLM
 ├── web/                         # React 19 + Vite 8 Frontend (dist wird im CT gebaut)
-├── tests/                       # pytest (48 Tests)
-├── harness/run.sh               # Mock-Harness für den Installer
+├── tests/                       # pytest (52 Tests)
+├── harness/run.sh               # Mock-Harness für den Installer (118 Checks)
+├── harness/ui_qa.py             # Playwright-UI-QA (Desktop + Mobil, 22 Checks)
 ├── LICENSE                      # AGPL-3.0
 └── README.md
 ```
@@ -219,7 +220,7 @@ Vor Updates/Modul-Installationen empfiehlt sich ein Proxmox-Snapshot (`pct snaps
 ## 🧪 Entwicklung & Tests
 
 ```bash
-# Backend-Tests (48 Tests; FastAPI TestClient + gemockte Provider/Netzwerk)
+# Backend-Tests (52 Tests; FastAPI TestClient + gemockte Provider/Netzwerk)
 python3 -m venv .venv && .venv/bin/pip install -r app/requirements.txt pytest
 .venv/bin/python -m pytest -q
 
@@ -231,6 +232,9 @@ bash -n install/juravalley.sh && shellcheck -S warning install/juravalley.sh
 
 # Mock-Harness (Installation/Update/Status gegen gemockte Proxmox-Umgebung)
 bash harness/run.sh
+
+# UI-QA gegen eine laufende Instanz (Playwright, Desktop 1440px + Mobil 390px)
+python3 harness/ui_qa.py http://10.0.0.5:8795   # Screenshots in /tmp/jv-shots/
 
 # Lokale Smoke-Tests (KoSIT / GETTSIM / Checks) – siehe scripts/README oder:
 JURAVALLEY_DATA_DIR=/tmp/jv JURAVALLEY_KOSIT_DIR=/pfad/kosit \
@@ -253,6 +257,9 @@ cd web && npm run dev
 - **LAN-only:** Die UI hat keinen Login (bewusste Entscheidung). Nicht direkt ins Internet stellen; falls nötig,
   Reverse Proxy mit Auth (z. B. Caddy basic_auth/Authelia) davor.
 - **Docker im LXC:** benötigt `nesting=1,keyctl=1`; der Dienstuser ist in der Gruppe `docker` (root-äquivalent im CT).
+- **DocuSeal-Modul:** erster Start braucht ~1–2 Minuten (Postgres-Initialisierung); die Healthcheck-Wartezeit ist
+  entsprechend großzügig (`start_period: 90s`). Danach ist die Weboberfläche unter `http://<CT-IP>:3010` erreichbar.
+- **Haben/Probo:** Docker-Module sind implementiert, aber nicht im Live-Test verifiziert (Haben braucht Domain + 80/443).
 - **KoSIT:** validiert offline; nur XML-Dateien werden lokal verarbeitet (max. 15 MB).
 - **Open Legal Data:** anonym 100 Anfragen/Tag; JuraValley cached Suchergebnisse (30–60 min) und empfiehlt Token.
 - **GitHub:** ohne Token 60 API-Anfragen/Stunde; bei Rate-Limit klare Meldung.
